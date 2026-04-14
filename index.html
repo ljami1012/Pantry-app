@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#10b981">
+    <meta name="description" content="Track your food inventory and never run out of essentials">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Pantry">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Pantry Inventory App</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect fill='%2310b981' width='192' height='192'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-size='100' fill='white' font-family='system-ui'>🥬</text></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect fill='%2310b981' width='180' height='180' rx='40'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-size='90' fill='white' font-family='system-ui'>🥬</text></svg>">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Navigation -->
+        <nav class="navbar">
+            <div class="nav-brand">🥬 Pantry</div>
+            <div class="nav-buttons">
+                <button class="nav-btn active" data-page="home">Home</button>
+                <button class="nav-btn" data-page="scan">Scan</button>
+                <button class="nav-btn" data-page="baseline">Baseline</button>
+                <button class="nav-btn" data-page="shopping">Shopping</button>
+            </div>
+        </nav>
+
+        <!-- Pages Container -->
+        <div class="pages-container">
+            <!-- Home Page -->
+            <div id="home" class="page active">
+                <div class="page-header">
+                    <h1>Welcome to Your Pantry</h1>
+                    <p>Track your food inventory and never run out of essentials</p>
+                </div>
+                
+                <div class="dashboard">
+                    <div class="stat-card clickable" onclick="showInventoryList('all')">
+                        <div class="stat-number" id="total-items">0</div>
+                        <div class="stat-label">Items in Pantry</div>
+                    </div>
+                    <div class="stat-card clickable" onclick="showInventoryList('low')">
+                        <div class="stat-number" id="low-stock">0</div>
+                        <div class="stat-label">Low Stock</div>
+                    </div>
+                    <div class="stat-card clickable" onclick="switchPage('shopping')">
+                        <div class="stat-number" id="to-buy">0</div>
+                        <div class="stat-label">To Buy</div>
+                    </div>
+                </div>
+
+                <div class="quick-actions">
+                    <button class="action-btn primary" onclick="switchPage('scan')">
+                        📸 Scan Fridge
+                    </button>
+                    <button class="action-btn secondary" onclick="switchPage('baseline')">
+                        📋 Manage Baseline
+                    </button>
+                    <button class="action-btn secondary" onclick="switchPage('shopping')">
+                        🛒 Shopping List
+                    </button>
+                </div>
+
+                <div class="recent-activity">
+                    <h3>Recent Items</h3>
+                    <div id="recent-list" class="items-list">
+                        <p class="empty-state">No items yet. Start by creating a baseline inventory.</p>
+                    </div>
+                </div>
+
+                <div id="inventory-view" class="inventory-view" style="display: none;">
+                    <div class="inventory-header">
+                        <h2 id="inventory-title">All Items</h2>
+                        <button class="btn secondary" onclick="closeInventoryView()">← Back</button>
+                    </div>
+                    <div class="inventory-filters" style="margin-bottom: 1.5rem;">
+                        <button class="filter-btn active" data-inv-filter="all" onclick="filterInventory('all')">All</button>
+                        <button class="filter-btn" data-inv-filter="ok" onclick="filterInventory('ok')">In Stock</button>
+                        <button class="filter-btn" data-inv-filter="low" onclick="filterInventory('low')">Low Stock</button>
+                    </div>
+                    <div id="inventory-list" class="items-list">
+                        <p class="empty-state">No items in inventory yet.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scan Page -->
+            <div id="scan" class="page">
+                <div class="page-header">
+                    <h1>Scan Fridge</h1>
+                    <p>Take a photo and AI will identify items</p>
+                </div>
+
+                <div class="scan-section">
+                    <div class="upload-area" id="upload-area">
+                        <input type="file" id="image-input" accept="image/*" style="display: none;">
+                        <div class="upload-placeholder">
+                            <div class="upload-icon">📷</div>
+                            <p>Click to upload a photo or drag & drop</p>
+                            <small>JPG, PNG supported</small>
+                        </div>
+                    </div>
+
+                    <button class="btn primary" id="capture-btn" style="margin-top: 20px;">
+                        📸 Take Photo from Camera
+                    </button>
+                </div>
+
+                <div id="scan-results" class="scan-results" style="display: none;">
+                    <div class="scan-image-preview">
+                        <img id="preview-image" alt="Preview">
+                    </div>
+
+                    <div class="detected-items">
+                        <h3>Detected Items</h3>
+                        <div id="items-detected-list" class="items-list">
+                            <!-- Items will be listed here -->
+                        </div>
+                    </div>
+
+                    <div class="scan-actions">
+                        <button class="btn secondary" onclick="resetScan()">Scan Again</button>
+                        <button class="btn primary" id="confirm-scan-btn">Add to Inventory</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Baseline Inventory Page -->
+            <div id="baseline" class="page">
+                <div class="page-header">
+                    <h1>Baseline Inventory</h1>
+                    <p>Set your target stock levels</p>
+                </div>
+
+                <div class="baseline-section">
+                    <div class="add-item-form">
+                        <input type="text" id="item-name" placeholder="Item name (e.g., Milk)" class="input-field">
+                        <input type="number" id="item-quantity" placeholder="Target quantity" class="input-field" value="1">
+                        <select id="item-unit" class="input-field">
+                            <option value="units">Units</option>
+                            <option value="liters">Liters</option>
+                            <option value="kg">Kg</option>
+                            <option value="cups">Cups</option>
+                        </select>
+                        <button class="btn primary" onclick="addBaselineItem()">Add Item</button>
+                    </div>
+
+                    <div class="baseline-items">
+                        <h3>Your Baseline Items</h3>
+                        <div id="baseline-list" class="items-list">
+                            <p class="empty-state">No baseline items yet. Add your first item above!</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shopping List Page -->
+            <div id="shopping" class="page">
+                <div class="page-header">
+                    <h1>Shopping List</h1>
+                    <p>Items to buy based on your baseline</p>
+                </div>
+
+                <div class="shopping-section">
+                    <div class="shopping-filters">
+                        <button class="filter-btn active" data-filter="all">All</button>
+                        <button class="filter-btn" data-filter="low">Low Stock</button>
+                        <button class="filter-btn" data-filter="out">Out of Stock</button>
+                    </div>
+
+                    <div id="shopping-list" class="items-list">
+                        <p class="empty-state">Your shopping list is empty! Items will appear here when stock is low.</p>
+                    </div>
+
+                    <div class="shopping-actions">
+                        <button class="btn secondary" onclick="clearShopping()">Clear Completed</button>
+                        <button class="btn primary" onclick="exportList()">Export List</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    
+    <!-- Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(registration => {
+                        console.log('Service Worker registered:', registration);
+                    })
+                    .catch(err => {
+                        console.log('Service Worker registration failed:', err);
+                    });
+            });
+        }
+
+        // Prevent pinch zoom on mobile
+        document.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        // Handle app installation prompt
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            // You could show an install button here if desired
+            console.log('Install prompt deferred');
+        });
+
+        // Optional: Listen for app installation
+        window.addEventListener('appinstalled', () => {
+            console.log('App installed');
+        });
+    </script>
+</body>
+</html>
