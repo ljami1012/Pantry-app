@@ -185,41 +185,5 @@
     </div>
 
     <script src="app.js"></script>
-    
-    <!-- Service Worker Registration -->
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./service-worker.js')
-                    .then(registration => {
-                        console.log('Service Worker registered:', registration);
-                    })
-                    .catch(err => {
-                        console.log('Service Worker registration failed:', err);
-                    });
-            });
-        }
-
-        // Prevent pinch zoom on mobile
-        document.addEventListener('touchmove', (e) => {
-            if (e.touches.length > 1) {
-                e.preventDefault();
-            }
-        }, { passive: false });
-
-        // Handle app installation prompt
-        let deferredPrompt;
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            // You could show an install button here if desired
-            console.log('Install prompt deferred');
-        });
-
-        // Optional: Listen for app installation
-        window.addEventListener('appinstalled', () => {
-            console.log('App installed');
-        });
-    </script>
 </body>
 </html>
