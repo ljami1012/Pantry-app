@@ -128,27 +128,38 @@ async function simulateAIDetection(imageData) {
         
         // Call Google Vision API
         console.log('📡 Sending request to Google Vision API...');
-        const response = await fetch(GOOGLE_VISION_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                requests: [
-                    {
-                        image: {
-                            content: base64Image
-                        },
-                        features: [
-                            {
-                                type: 'LABEL_DETECTION',
-                                maxResults: 20
-                            }
-                        ]
-                    }
-                ]
-            })
-        });
+        console.log('API Key exists:', !!GOOGLE_API_KEY);
+        console.log('API Key length:', GOOGLE_API_KEY.length);
+        
+        let response;
+        try {
+            console.log('🚀 Starting fetch call...');
+            response = await fetch(GOOGLE_VISION_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    requests: [
+                        {
+                            image: {
+                                content: base64Image
+                            },
+                            features: [
+                                {
+                                    type: 'LABEL_DETECTION',
+                                    maxResults: 20
+                                }
+                            ]
+                        }
+                    ]
+                })
+            });
+            console.log('✅ Fetch call completed');
+        } catch (fetchError) {
+            console.error('❌ Fetch error (network issue):', fetchError);
+            throw fetchError;
+        }
 
         console.log('📬 Response status:', response.status);
         
@@ -205,9 +216,6 @@ async function simulateAIDetection(imageData) {
             <p class="empty-state">❌ API Error</p>
             <p class="empty-state" style="font-size: 0.875rem;">${error.message}</p>
             <p class="empty-state" style="font-size: 0.75rem; color: #6b7280;">Check console (F12) for details</p>`;
-    }
-}
-        `;
     }
 }
 
