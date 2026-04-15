@@ -6,6 +6,10 @@ let appState = {
     scannedItems: []
 };
 
+// Google Cloud Vision API Configuration
+const GOOGLE_API_KEY = 'AIzaSyDEvM9TyWSs63xr9yKF5lDYnTervPEvn_4';
+const GOOGLE_VISION_URL = `https://vision.googleapis.com/v1/images:annotate?key=${GOOGLE_API_KEY}`;
+
 // Local Storage Keys
 const STORAGE_KEY = 'pantry_app_state';
 
@@ -109,19 +113,102 @@ function handleImageUpload(file) {
     reader.readAsDataURL(file);
 }
 
-// Simulate AI detection of food items
-function simulateAIDetection(imageData) {
-    // Mock AI detection - in real app, this would call Claude API
-    const mockItems = [
-        { name: 'Milk', confidence: 0.95 },
-        { name: 'Eggs', confidence: 0.87 },
-        { name: 'Tomatoes', confidence: 0.92 },
-        { name: 'Onions', confidence: 0.78 },
-        { name: 'Cheese', confidence: 0.88 }
-    ];
+// Call Google Cloud Vision API to detect food items
+async function simulateAIDetection(imageData) {
+    try {
+        console.log('🔍 Starting AI detection...');
+        console.log('API URL:', GOOGLE_VISION_URL);
+        
+        // Show loading state
+        document.getElementById('items-detected-list').innerHTML = '<p class="empty-state">🤖 Analyzing image with Google AI...</p>';
+        
+        // Extract base64 without data URL prefix
+        const base64Image = imageData.split(',')[1];
+        console.log('Base64 image length:', base64Image.length);
+        
+        // Call Google Vision API
+        console.log('📡 Sending request to Google Vision API...');
+        const response = await fetch(GOOGLE_VISION_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                requests: [
+                    {
+                        image: {
+                            content: base64Image
+                        },
+                        features: [
+                            {
+                                type: 'LABEL_DETECTION',
+                                maxResults: 20
+                            }
+                        ]
+                    }
+                ]
+            })
+        });
 
-    appState.scannedItems = mockItems;
-    renderDetectedItems();
+        console.log('📬 Response status:', response.status);
+        
+        if (!response.ok) {
+            throw new Error(`API error: ${response.status} - ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        console.log('📦 Full API response:', data);
+        
+        // Check for API errors
+        if (data.responses && data.responses[0] && data.responses[0].error) {
+            throw new Error(`Google Vision error: ${data.responses[0].error.message}`);
+        }
+        
+        // Extract labels from response
+        const labels = (data.responses && data.responses[0] && data.responses[0].labelAnnotations) || [];
+        console.log('🏷️ Detected labels:', labels);
+        
+        console.log('All detected labels:', labels.map(l => `${l.description} (${(l.score*100).toFixed(0)}%)`));
+        
+        // Filter for food-related items (more strict)
+        const foodKeywords = ['food', 'produce', 'vegetable', 'fruit', 'meat', 'dairy', 'drink', 'beverage', 'milk', 'egg', 'cheese', 'bread', 'grain', 'pantry', 'snack', 'ingredient', 'butter', 'yogurt', 'cream', 'juice', 'water'];
+        
+        const items = labels
+            .filter(label => {
+                const description = label.description.toLowerCase();
+                const isFoodKeyword = foodKeywords.some(keyword => description.includes(keyword));
+                const isHighConfidence = label.score > 0.75;
+                return isFoodKeyword && isHighConfidence;
+            })
+            .map(label => ({
+                name: label.description.charAt(0).toUpperCase() + label.description.slice(1),
+                confidence: Math.round(label.score * 100)
+            }))
+            .slice(0, 10);
+        
+        console.log('Filtered food items:', items);
+        
+        if (items.length > 0) {
+            appState.scannedItems = items;
+            renderDetectedItems();
+        } else {
+            appState.scannedItems = [];
+            document.getElementById('items-detected-list').innerHTML = `
+                <p class="empty-state">🔍 No food items detected</p>
+                <p class="empty-state" style="font-size: 0.875rem;">Try uploading a photo of your fridge or pantry</p>
+                <p class="empty-state" style="font-size: 0.875rem; color: #6b7280;">Detected: ${labels.map(l => l.description).join(', ') || 'nothing'}</p>
+            `;
+        }
+    } catch (error) {
+        console.error('AI Detection error:', error);
+        document.getElementById('items-detected-list').innerHTML = `
+            <p class="empty-state">❌ API Error</p>
+            <p class="empty-state" style="font-size: 0.875rem;">${error.message}</p>
+            <p class="empty-state" style="font-size: 0.75rem; color: #6b7280;">Check console (F12) for details</p>`;
+    }
+}
+        `;
+    }
 }
 
 // Render detected items from scan
@@ -382,20 +469,45 @@ function switchPage(pageName) {
     }
 }
 
-// Export shopping list
+// Export shopping list as PDF
 function exportList() {
     const items = appState.shoppingList
         .map(item => `${item.name}: ${item.toBy} ${item.unit}`)
         .join('\n');
     
-    const text = `SHOPPING LIST\n${new Date().toLocaleDateString()}\n\n${items}`;
+    const date = new Date().toLocaleDateString();
     
-    const blob = new Blob([text], { type: 'text/plain' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `shopping-list-${Date.now()}.txt`;
-    a.click();
+    // Create HTML for PDF
+    const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <style>
+                body { font-family: Arial, sans-serif; padding: 20px; }
+                h1 { font-size: 28px; color: #10b981; margin-bottom: 10px; }
+                .date { font-size: 14px; color: #666; margin-bottom: 20px; }
+                .items { font-size: 18px; line-height: 2; }
+                .item { padding: 8px 0; border-bottom: 1px solid #eee; }
+            </style>
+        </head>
+        <body>
+            <h1>🥬 Shopping List</h1>
+            <div class="date">Date: ${date}</div>
+            <div class="items">
+                ${items.split('\n').map(item => `<div class="item">${item}</div>`).join('')}
+            </div>
+        </body>
+        </html>
+    `;
+    
+    // Using a simple approach - create a blob and download
+    const element = document.createElement('a');
+    const file = new Blob([htmlContent], {type: 'text/html'});
+    element.href = URL.createObjectURL(file);
+    element.download = `shopping-list-${Date.now()}.html`;
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
 }
 
 // Clear shopping list
@@ -406,10 +518,152 @@ function clearShopping() {
     }
 }
 
-// Camera capture (placeholder)
+// Edit quantity functions
+function increaseQuantity(itemName) {
+    const item = appState.inventory.find(i => i.name === itemName);
+    if (item) {
+        item.quantity += 1;
+        saveState();
+        updateDashboard();
+        renderInventoryView('all');
+        updateShoppingList();
+        renderShoppingList();
+    }
+}
+
+function decreaseQuantity(itemName) {
+    const item = appState.inventory.find(i => i.name === itemName);
+    if (item && item.quantity > 0) {
+        item.quantity -= 1;
+        saveState();
+        updateDashboard();
+        renderInventoryView('all');
+        updateShoppingList();
+        renderShoppingList();
+    }
+}
+
+function updateQuantity(itemName, newQty) {
+    const item = appState.inventory.find(i => i.name === itemName);
+    if (item) {
+        item.quantity = Math.max(0, parseInt(newQty) || 0);
+        saveState();
+        updateDashboard();
+        renderInventoryView('all');
+        updateShoppingList();
+        renderShoppingList();
+    }
+}
+
+function removeItem(itemName) {
+    if (confirm(`Remove ${itemName} from inventory?`)) {
+        appState.inventory = appState.inventory.filter(i => i.name !== itemName);
+        saveState();
+        updateDashboard();
+        renderInventoryView('all');
+        updateShoppingList();
+        renderShoppingList();
+    }
+}
+
+// Capture from camera
 function showCameraCapture(stream) {
-    alert('Camera feature - please use file upload for now in this demo.');
-    stream.getTracks().forEach(track => track.stop());
+    // Create video element
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.play();
+    
+    // Create modal for camera
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: black;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        color: white;
+    `;
+    
+    const videoContainer = document.createElement('div');
+    videoContainer.style.cssText = `
+        width: 90%;
+        max-width: 500px;
+        border-radius: 8px;
+        overflow: hidden;
+    `;
+    video.style.cssText = 'width: 100%; height: auto; display: block;';
+    videoContainer.appendChild(video);
+    
+    const buttonContainer = document.createElement('div');
+    buttonContainer.style.cssText = `
+        margin-top: 20px;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+    `;
+    
+    const captureBtn = document.createElement('button');
+    captureBtn.textContent = '📸 Capture';
+    captureBtn.style.cssText = `
+        padding: 12px 24px;
+        background: #10b981;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 16px;
+    `;
+    
+    const closeBtn = document.createElement('button');
+    closeBtn.textContent = '✕ Close';
+    closeBtn.style.cssText = `
+        padding: 12px 24px;
+        background: #ef4444;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 16px;
+    `;
+    
+    buttonContainer.appendChild(captureBtn);
+    buttonContainer.appendChild(closeBtn);
+    
+    modal.appendChild(videoContainer);
+    modal.appendChild(buttonContainer);
+    document.body.appendChild(modal);
+    
+    // Capture image from video
+    captureBtn.onclick = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        
+        // Convert to JPEG
+        const imageData = canvas.toDataURL('image/jpeg', 0.8);
+        
+        // Stop stream
+        stream.getTracks().forEach(track => track.stop());
+        document.body.removeChild(modal);
+        
+        // Process image
+        document.getElementById('preview-image').src = imageData;
+        simulateAIDetection(imageData);
+        document.getElementById('scan-results').style.display = 'block';
+    };
+    
+    // Close camera
+    closeBtn.onclick = () => {
+        stream.getTracks().forEach(track => track.stop());
+        document.body.removeChild(modal);
+    };
 }
 
 // Show inventory list view
@@ -514,6 +768,12 @@ function renderInventoryView(filter = 'all') {
             <div class="item-info">
                 <div class="item-name">${item.name}</div>
                 <div class="item-meta">Current: ${item.quantity} ${item.unit} | Target: ${targetQty}</div>
+                <div class="item-controls" style="margin-top: 0.75rem; display: flex; gap: 0.5rem;">
+                    <button class="btn-small" onclick="decreaseQuantity('${item.name}')">−</button>
+                    <input type="number" value="${item.quantity}" onchange="updateQuantity('${item.name}', this.value)" class="qty-input" min="0">
+                    <button class=\"btn-small\" onclick=\"increaseQuantity('${item.name}')\">+</button>
+                    <button class="btn-small danger" onclick="removeItem('${item.name}')">Remove</button>
+                </div>
             </div>
             <span class="status-badge ${statusClass}">${statusText}</span>
         `;
